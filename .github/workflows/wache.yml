@@ -1,0 +1,34 @@
+name: Wache
+on:
+  schedule:
+    - cron: '17 10,16 * * *'
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: Testnachricht senden
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          KANAL: ${{ secrets.NTFY_KANAL }}
+          PROBE: ${{ inputs.probe }}
+        run: |
+          stand=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .commit.committer.date)
+          alter=$(( ($(date +%s) - $(date -d "$stand" +%s)) / 60 ))
+          echo "Letzter Stand vor $alter Minuten"
+          if [ "$alter" -gt 210 ]; then
+            text="Seit über drei Stunden kam kein neuer Stand. Ist der Mac an und die Claude-App offen?"
+          elif [ "$PROBE" = "true" ]; then
+            text="Test: Die Ausfall-Warnung funktioniert."
+          else
+            exit 0
+          fi
+          jq -n --arg k "$KANAL" --arg t "$text" '{topic:$k,title:"Wohnungssuche",message:$t,priority:4,tags:["warning"],click:"https://julost161.github.io/netzplan/"}' |
+            curl -fsS --max-time 20 -o /dev/null -d @- https://ntfy.sh/
